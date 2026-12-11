@@ -240,8 +240,6 @@ def format_config_value(v, rj=1):
     elif isinstance(v, range):
         v = f"{v.start}~{v.stop}"
     if isinstance(v, str):
-        # A trailing backslash would make rPICARD swallow the next line
-        # (i.e. the next key) into this value.
         if v.rstrip().endswith('\\'):
             v = v.rstrip().rstrip('\\').rstrip()
         v = f"{v.rjust(rj)}"
@@ -285,8 +283,6 @@ def update_config(params, out='config.inp', lj=1, rj=1, verbose=True, backup=Tru
     column = lj
 
     if existed:
-        # Work on logical lines so a value continued with a trailing backslash
-        # is replaced as a whole, never leaving its continuation lines behind.
         for group, text in logical_lines(out.read_text().splitlines()):
             head, sep, rest = text.partition('=')
             key = head.strip()
