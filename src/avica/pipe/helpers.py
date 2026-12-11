@@ -348,9 +348,9 @@ def update_constants(wd_ifolder, filename=None, val_dict=defaultdict(), new_wd=N
     p, _, _                 =   read_inputfile(wd_ifolder, inpfile)
 
     p['fast_metadata_AK']   =   True                                                                                                                                           # FIXME : testing done with AK metadata= False
-    p['flagfile_extensions']=   '.fg;.FG;.uvflag;.UVFLAG;.uvflg;.UVFLG;.uvfg;.UVFG;.flag;.FLAG;.flg;.FLG'
-    p['antab_extensions']   =   '.an;.AN;.antab;.ANTAB;.vlog;.VLOG;.antabfs;.ANTABFS'
-    p['fitsidi_extensions'] =   '.uvfits;.fits;.FITS;.idifits;.IDIFITS;.IDI;.IDI0;.IDI1;.IDI2;.IDI3;.IDI4;.IDI5;.IDI6'
+    # p['flagfile_extensions']=   '.fg;.FG;.uvflag;.UVFLAG;.uvflg;.UVFLG;.uvfg;.UVFG;.flag;.FLAG;.flg;.FLG'
+    # p['antab_extensions']   =   '.an;.AN;.antab;.ANTAB;.vlog;.VLOG;.antabfs;.ANTABFS'
+    # p['fitsidi_extensions'] =   '.uvfits;.fits;.FITS;.idifits;.IDIFITS;.IDI;.IDI0;.IDI1;.IDI2;.IDI3;.IDI4;.IDI5;.IDI6'
     # p['avg_final_time']     =   False
     if filename:
         va              =   read_avicameta(avicametafile=filename, wd_ifolder=wd_ifolder)
