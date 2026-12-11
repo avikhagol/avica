@@ -98,6 +98,24 @@ def check_band(freq, bands=None):
         warnings.warn(f"no matching band was found", UserWarning)
     return band
 
+def logical_lines(lines):
+    """Parses the backslash to support rPicard's logical parsing.
+    """
+    it = iter(lines)
+    for line in it:
+        group = [line]
+        text = line.rstrip()
+        if text and text[0] != '#':
+            while text.endswith('\\'):
+                text = text[:-1]
+                nxt = next(it, None)
+                if nxt is None:
+                    break
+                group.append(nxt)
+                text += nxt.strip()
+        yield group, text
+
+
 def read_inputfile(folder,inputfile='.inp'):
     """Read the input file and return a dictionary with the parameters.
 
@@ -118,7 +136,7 @@ def read_inputfile(folder,inputfile='.inp'):
             if inputfile in filepath:
                 with open(filepath,'r') as f:
                     pr=f.read().splitlines()
-                    for p in pr:
+                    for _, p in logical_lines(pr):
                         if len(p)>0 and p[0]!='#':
                             if '=' in p:
                                 k,v=p.split('=')
@@ -222,6 +240,10 @@ def format_config_value(v, rj=1):
     elif isinstance(v, range):
         v = f"{v.start}~{v.stop}"
     if isinstance(v, str):
+        # A trailing backslash would make rPICARD swallow the next line
+        # (i.e. the next key) into this value.
+        if v.rstrip().endswith('\\'):
+            v = v.rstrip().rstrip('\\').rstrip()
         v = f"{v.rjust(rj)}"
     return v
 
@@ -263,16 +285,18 @@ def update_config(params, out='config.inp', lj=1, rj=1, verbose=True, backup=Tru
     column = lj
 
     if existed:
-        for line in out.read_text().splitlines():
-            head, sep, rest = line.partition('=')
+        # Work on logical lines so a value continued with a trailing backslash
+        # is replaced as a whole, never leaving its continuation lines behind.
+        for group, text in logical_lines(out.read_text().splitlines()):
+            head, sep, rest = text.partition('=')
             key = head.strip()
             if sep and key and not key.startswith('#'):
                 column = max(column, len(head) - 1)
                 if key in pending:
                     _, has_comment, comment = rest.partition('#')
                     suffix = f" #{comment}" if has_comment else ""
-                    line = f"{head}= {format_config_value(pending.pop(key), rj)}{suffix}"
-            lines.append(line)
+                    group = [f"{head}= {format_config_value(pending.pop(key), rj)}{suffix}"]
+            lines.extend(group)
 
     for k, v in pending.items():
         lines.append(f'{k.ljust(column)} = {format_config_value(v, rj)}')
