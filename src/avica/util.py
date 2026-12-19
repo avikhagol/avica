@@ -98,22 +98,37 @@ def check_band(freq, bands=None):
         warnings.warn(f"no matching band was found", UserWarning)
     return band
 
-def logical_lines(lines):
-    """Parses the backslash to support rPicard's logical parsing.
-    """
-    it = iter(lines)
-    for line in it:
-        group = [line]
-        text = line.rstrip()
-        if text and text[0] != '#':
-            while text.endswith('\\'):
+def _inp_lines(lines):
+    """Join explicit continuations and orphan values after empty assignments."""
+    lines = list(lines)
+    i = 0
+    while i < len(lines):
+        text = lines[i].strip()
+        i += 1
+        head = text.split("#", 1)[0]
+        empty = "=" in head and not head.split("=", 1)[1].strip()
+        if text.startswith("#"):
+            yield text
+            continue
+        while text.endswith("\\") or empty:
+            continued = text.endswith("\\")
+            if continued:
                 text = text[:-1]
-                nxt = next(it, None)
-                if nxt is None:
-                    break
-                group.append(nxt)
-                text += nxt.strip()
-        yield group, text
+            empty = False
+            if i == len(lines):
+                break
+            nxt = lines[i].strip()
+            if not continued and (not nxt or nxt.startswith("#") or "=" in nxt):
+                break
+            text += nxt
+            i += 1
+        yield text
+
+
+def logical_lines(lines):
+    """Yield logical input lines using the shared all-key syntax."""
+    for text in _inp_lines(lines):
+        yield [text], text
 
 
 def read_inputfile(folder,inputfile='.inp'):
@@ -139,10 +154,10 @@ def read_inputfile(folder,inputfile='.inp'):
                     for _, p in logical_lines(pr):
                         if len(p)>0 and p[0]!='#':
                             if '=' in p:
-                                k,v=p.split('=')
+                                k,v=p.split('=', 1)
                                 key = k.strip()
                                 if '#' in v:
-                                    v, vcomment = v.split('#')
+                                    v, vcomment = v.split('#', 1)
                                     vcomment = vcomment.strip() if vcomment else ''
                                     v = v.strip()
                                     if vcomment=='str':
@@ -168,7 +183,9 @@ def read_inputfile(folder,inputfile='.inp'):
                                                     v = str(v)
                                             else:
                                                 v = v.lower() == 'true' if (any(boolv == v.lower() for boolv in ['true', 'false'])) else v
-                            params[key]=v
+                                if key == "flagfile_extensions" and isinstance(v, str):
+                                    v = ";".join(item.strip() for item in v.split(";") if item.strip())
+                                params[key]=v
 
     return params, files, input_folder
 
