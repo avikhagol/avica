@@ -111,11 +111,11 @@ class UpdateConfigTests(unittest.TestCase):
         self.assertFalse(any(".uvflags" in l for l in lines))
         self.assertIn("antab_name = None", lines)
 
-    def test_value_with_trailing_backslash_is_not_written(self):
+    def test_value_with_trailing_backslash_is_preserved(self):
         update_config({"flagfile_extensions": ".fg;.FG;\\"}, self.out, verbose=False, backup=False)
         lines = self.out.read_text().splitlines()
-        self.assertIn("flagfile_extensions = .fg;.FG;", lines)
-        self.assertFalse(any(l.rstrip().endswith("\\") for l in lines))
+        self.assertIn("flagfile_extensions = .fg;.FG;\\", lines)
+        self.assertTrue(any(l.rstrip().endswith("\\") for l in lines))
 
 
 if __name__ == "__main__":

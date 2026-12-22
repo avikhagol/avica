@@ -98,17 +98,21 @@ def check_band(freq, bands=None):
         warnings.warn(f"no matching band was found", UserWarning)
     return band
 
-def _inp_lines(lines):
-    """Join explicit continuations and orphan values after empty assignments."""
+def logical_lines(lines):
+    """
+    Parses backslash in non-commented line as signal to read next line in continuation.
+    Yields grouped list of lines, and text for iteration.
+    """
     lines = list(lines)
     i = 0
     while i < len(lines):
+        group = [lines[i]]
         text = lines[i].strip()
         i += 1
         head = text.split("#", 1)[0]
         empty = "=" in head and not head.split("=", 1)[1].strip()
         if text.startswith("#"):
-            yield text
+            yield group, text
             continue
         while text.endswith("\\") or empty:
             continued = text.endswith("\\")
@@ -121,14 +125,9 @@ def _inp_lines(lines):
             if not continued and (not nxt or nxt.startswith("#") or "=" in nxt):
                 break
             text += nxt
+            group.append(lines[i])
             i += 1
-        yield text
-
-
-def logical_lines(lines):
-    """Yield logical input lines using the shared all-key syntax."""
-    for text in _inp_lines(lines):
-        yield [text], text
+        yield group, text
 
 
 def read_inputfile(folder,inputfile='.inp'):
@@ -183,8 +182,6 @@ def read_inputfile(folder,inputfile='.inp'):
                                                     v = str(v)
                                             else:
                                                 v = v.lower() == 'true' if (any(boolv == v.lower() for boolv in ['true', 'false'])) else v
-                                if key == "flagfile_extensions" and isinstance(v, str):
-                                    v = ";".join(item.strip() for item in v.split(";") if item.strip())
                                 params[key]=v
 
     return params, files, input_folder
@@ -257,8 +254,6 @@ def format_config_value(v, rj=1):
     elif isinstance(v, range):
         v = f"{v.start}~{v.stop}"
     if isinstance(v, str):
-        if v.rstrip().endswith('\\'):
-            v = v.rstrip().rstrip('\\').rstrip()
         v = f"{v.rjust(rj)}"
     return v
 
@@ -289,9 +284,6 @@ def update_config(params, out='config.inp', lj=1, rj=1, verbose=True, backup=Tru
     Only the keys in `params` are rewritten, so comments, ordering, blank lines
     and the `# str|int|float|bool` type suffixes that `read_inputfile` reads as
     type declarations all survive.  Keys not already in the file are appended.
-    Values already in the file that nobody asked to change are never re-rendered,
-    which keeps them clear of the read-time coercions (wildcard expansion,
-    numeric casting) that a dict round-trip would bake in.
     """
     out = Path(out)
     existed = out.exists()
@@ -300,7 +292,9 @@ def update_config(params, out='config.inp', lj=1, rj=1, verbose=True, backup=Tru
     column = lj
 
     if existed:
-        for group, text in logical_lines(out.read_text().splitlines()):
+        with out.open(newline="") as source:
+            physical_lines = source.readlines()
+        for group, text in logical_lines(physical_lines):
             head, sep, rest = text.partition('=')
             key = head.strip()
             if sep and key and not key.startswith('#'):
@@ -308,13 +302,16 @@ def update_config(params, out='config.inp', lj=1, rj=1, verbose=True, backup=Tru
                 if key in pending:
                     _, has_comment, comment = rest.partition('#')
                     suffix = f" #{comment}" if has_comment else ""
-                    group = [f"{head}= {format_config_value(pending.pop(key), rj)}{suffix}"]
+                    ending = "\r\n" if group[0].endswith("\r\n") else "\n"
+                    group = [f"{head}= {format_config_value(pending.pop(key), rj)}{suffix}{ending}"]
             lines.extend(group)
 
     for k, v in pending.items():
-        lines.append(f'{k.ljust(column)} = {format_config_value(v, rj)}')
+        if lines and not lines[-1].endswith(('\n', '\r')):
+            lines.append('\n')
+        lines.append(f'{k.ljust(column)} = {format_config_value(v, rj)}\n')
 
-    atomic_write(out, "\n".join(lines) + "\n" if lines else "", backup=backup)
+    atomic_write(out, "".join(lines), backup=backup)
     if verbose:print("updated" if existed else "created", f'{out}')
     return str(out)
 
